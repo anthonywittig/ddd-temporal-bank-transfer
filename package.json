@@ -1,0 +1,29 @@
+{
+  "name": "ddd-temporal-bank-transfer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Domain-Driven Design with Temporal: a bank transfer implemented as application-service and domain-service workflows, with account entities as long-lived workflows.",
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run",
+    "worker:banking": "tsx src/contexts/banking/worker.ts",
+    "worker:apps": "tsx src/apps/worker.ts",
+    "seed": "tsx src/client/seed.ts",
+    "transfer": "tsx src/client/transfer.ts"
+  },
+  "dependencies": {
+    "@temporalio/activity": "^1.22.0",
+    "@temporalio/client": "^1.22.0",
+    "@temporalio/worker": "^1.22.0",
+    "@temporalio/workflow": "^1.22.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "tsx": "^4.23.12",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.10"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}
