@@ -43,7 +43,28 @@ TransferFunds(from, to, amount)
 
 Debit and credit are two independent durable operations, not one atomic commit. If the credit fails permanently after the debit succeeded, [transferFunds](src/contexts/banking/workflows/transferFunds.workflow.ts) runs an explicit compensating credit back to the source. Temporal guarantees the compensation executes; writing it is on you. Ledger entries carry idempotency keys so retries never double-apply.
 
-## Run it
+## Run it in Docker
+
+Prereqs: Docker with the compose plugin. Nothing runs on the host.
+
+```bash
+./run.sh                  # Temporal + UI + both workers, then seeds the accounts
+
+./run.sh transfer         # transfer $25.00 from alice to bob
+./run.sh transfer acct-alice acct-bob 5000 USD alice     # custom
+./run.sh transfer acct-alice acct-bob 999999 USD alice   # rejected: insufficient funds
+./run.sh transfer acct-alice acct-bob 2500 USD bob       # rejected: not bob's account
+
+./run.sh logs worker-banking   # tail a service's logs
+./run.sh down             # stop (state survives in volumes)
+./run.sh destroy          # stop and delete all state
+```
+
+Temporal UI: http://localhost:8080 — the account entities show up as running `account` workflows, each transfer as a `handleTransferRequest` with a `transferFunds` child.
+
+The stack lives in [deploy/docker-compose.yml](deploy/docker-compose.yml): Postgres, `temporalio/auto-setup`, the Temporal UI, and one worker container per bounded context — the task-queue boundary stays physical in Docker too.
+
+## Run it on the host
 
 Prereqs: Node 20+, [Temporal CLI](https://docs.temporal.io/cli).
 
