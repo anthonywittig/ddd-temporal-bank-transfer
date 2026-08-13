@@ -49,8 +49,18 @@ Prereqs: Docker with the compose plugin. Nothing runs on the host.
 
 ```bash
 ./run.sh                  # Temporal + both workers + web UI, then seeds the accounts
+```
 
-# then make transfers at http://localhost:8081, or from the CLI:
+Then open:
+
+| UI | URL | What you'll see |
+|---|---|---|
+| **Web UI** | **http://localhost:8081** | Account balances, a transfer form, recent transfers |
+| Temporal UI | http://localhost:8080 | The workflows behind them |
+
+Transfers can also be made from the CLI:
+
+```bash
 ./run.sh transfer         # transfer $25.00 from alice to bob
 ./run.sh transfer acct-alice acct-bob 5000 USD alice     # custom
 ./run.sh transfer acct-alice acct-bob 999999 USD alice   # rejected: insufficient funds
@@ -61,11 +71,15 @@ Prereqs: Docker with the compose plugin. Nothing runs on the host.
 ./run.sh destroy          # stop and delete all state
 ```
 
-Web UI: http://localhost:8081 — account balances (live Queries against the entity workflows), a transfer form, and recent transfers with links into workflow histories. The API behind it ([src/client/api.ts](src/client/api.ts)) is the BFF from the diagram grown an HTTP port: still only StartWorkflow, Query, and visibility reads.
-
-Temporal UI: http://localhost:8080 — the account entities show up as running `account` workflows, each transfer as a `handleTransferRequest` with a `transferFunds` child.
-
 The stack lives in [deploy/docker-compose.yml](deploy/docker-compose.yml): Postgres, `temporalio/auto-setup`, the Temporal UI, and one worker container per bounded context — the task-queue boundary stays physical in Docker too.
+
+## The two UIs
+
+**Web UI — http://localhost:8081.** The demo's front door: account balances (read via live `getSnapshot` Queries against the running entity workflows), a form to make transfers — including ones the domain rules will reject — and the recent transfers with their business outcomes. Every account and transfer links to its workflow history. The API behind it ([src/client/api.ts](src/client/api.ts)) is the BFF from the diagram grown an HTTP port: still only StartWorkflow, Query, and visibility reads.
+
+**Temporal UI — http://localhost:8080.** The same objects from the platform's side: the account entities are running `account` workflows, each transfer a `handleTransferRequest` execution with a `transferFunds` child on the banking task queue. Note that a rejected transfer shows as a *Completed* workflow — the business outcome (the `FAILED` receipt) and the execution status are different things, which is why the web UI reads receipts rather than execution status.
+
+In Docker both start with the stack. On the host, the web UI is `npm run api` (see below) and the Temporal UI ships inside `temporal server start-dev` at the same address.
 
 ## Run it on the host
 
@@ -111,6 +125,7 @@ npm test
 ```
 src/
   client/                     # BFF stand-in (outside the DMZ)
+                              #   api.ts + index.html: the web UI, seed.ts, transfer.ts (CLI)
   apps/                       # application-services layer — TaskQueue: apps
     workflows/                #   handleTransferRequest (orchestration only)
     activities/               #   auth / audit / email stubs
