@@ -1,0 +1,8 @@
+# Build context is the repo root (deploy/docker-compose.yml); keep the
+# context small and the image free of host-side installs.
+.git
+node_modules
+deploy
+test
+*.md
+LICENSE

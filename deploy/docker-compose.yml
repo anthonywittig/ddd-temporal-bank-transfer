@@ -1,0 +1,115 @@
+# The whole stack in Docker: Postgres (persistence + visibility) + Temporal +
+# its UI + one worker per bounded context, plus the seed and transfer one-shots
+# behind a profile. Nothing runs on the host.
+#
+# Run via ./run.sh at the repo root. Every value is written here literally;
+# change a port or an image by editing it here.
+
+name: ddd-temporal-bank-transfer
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: temporal
+      POSTGRES_PASSWORD: temporal
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U temporal"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  temporal:
+    image: temporalio/auto-setup:1.29.7
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - DB=postgres12
+      - DB_PORT=5432
+      - POSTGRES_USER=temporal
+      - POSTGRES_PWD=temporal
+      - POSTGRES_SEEDS=postgres
+    ports:
+      # Published so host-side clients (npm run transfer) can reach it too.
+      - "7233:7233"
+    healthcheck:
+      # The frontend binds the container's own IP, so localhost is refused.
+      test: ["CMD-SHELL", "temporal operator cluster health --address $$(hostname -i):7233 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+
+  temporal-ui:
+    image: temporalio/ui:2.53.0
+    depends_on:
+      temporal:
+        condition: service_healthy
+    environment:
+      - TEMPORAL_ADDRESS=temporal:7233
+      - TEMPORAL_CORS_ORIGINS=http://localhost:8080
+    ports:
+      - "8080:8080"
+
+  # One worker per bounded context — the task-queue boundary the README
+  # describes, kept physical: separate containers, separate fleets.
+  worker-banking:
+    build:
+      # The repo root: the worker needs src/ and package.json, which are
+      # above this file.
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: npm run worker:banking
+    depends_on:
+      temporal:
+        condition: service_healthy
+    environment:
+      # In-network: the service name and container port.
+      - TEMPORAL_ADDRESS=temporal:7233
+    restart: unless-stopped
+
+  worker-apps:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: npm run worker:apps
+    depends_on:
+      temporal:
+        condition: service_healthy
+    environment:
+      - TEMPORAL_ADDRESS=temporal:7233
+    restart: unless-stopped
+
+  # One-shots: the `tools` profile keeps `compose up` from starting them;
+  # run.sh runs them with `run --rm`.
+  seed:
+    profiles: [tools]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: npm run seed
+    depends_on:
+      temporal:
+        condition: service_healthy
+    environment:
+      - TEMPORAL_ADDRESS=temporal:7233
+
+  # Entrypoint rather than command so `compose run transfer <args>` appends
+  # the args: run.sh transfer acct-alice acct-bob 5000 USD alice.
+  transfer:
+    profiles: [tools]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    entrypoint: ["npm", "run", "transfer", "--"]
+    depends_on:
+      temporal:
+        condition: service_healthy
+    environment:
+      - TEMPORAL_ADDRESS=temporal:7233
+
+volumes:
+  postgres-data:
