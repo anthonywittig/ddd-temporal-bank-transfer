@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bank Transfer — DDD with Temporal</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --border: #e3e6ea;
+    --text: #1a2027;
+    --muted: #667080;
+    --accent: #2563eb;
+    --accent-press: #1d4ed8;
+    --ok: #157347;
+    --ok-bg: #e7f5ee;
+    --fail: #b42318;
+    --fail-bg: #fdecea;
+    --run: #92610a;
+    --run-bg: #fdf3dc;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 24px 20px 60px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+  h1 { font-size: 20px; margin: 0; }
+  h1 small { color: var(--muted); font-weight: 400; }
+  header a { color: var(--accent); text-decoration: none; font-size: 14px; }
+  header a:hover { text-decoration: underline; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 28px 0 10px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .card, form, table {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .card { padding: 14px 16px; }
+  .card .id { font-family: ui-monospace, monospace; font-size: 13px; color: var(--muted); }
+  .card .id a { color: inherit; text-decoration: none; }
+  .card .id a:hover { color: var(--accent); }
+  .card .balance { font-size: 26px; font-weight: 600; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+  .card .sub { font-size: 12.5px; color: var(--muted); }
+  form { padding: 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; align-items: end; }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  select, input {
+    width: 100%; padding: 7px 9px; font: inherit; color: inherit;
+    border: 1px solid var(--border); border-radius: 7px; background: var(--surface);
+  }
+  button {
+    padding: 8px 18px; font: inherit; font-weight: 600; color: #fff;
+    background: var(--accent); border: 0; border-radius: 7px; cursor: pointer;
+  }
+  button:hover { background: var(--accent-press); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  #receipt { margin-top: 12px; padding: 12px 14px; border-radius: 10px; font-size: 14px; display: none; }
+  #receipt.ok { display: block; background: var(--ok-bg); color: var(--ok); }
+  #receipt.fail { display: block; background: var(--fail-bg); color: var(--fail); }
+  #receipt a { color: inherit; }
+  table { width: 100%; border-collapse: collapse; overflow: hidden; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 12px; border-top: 1px solid var(--border); }
+  thead th { border-top: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
+  td.num { font-variant-numeric: tabular-nums; }
+  td .reason { display: block; font-size: 12.5px; color: var(--muted); }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.fail { background: var(--fail-bg); color: var(--fail); }
+  .pill.run { background: var(--run-bg); color: var(--run); }
+  td a { color: var(--accent); text-decoration: none; }
+  td a:hover { text-decoration: underline; }
+  .empty { color: var(--muted); padding: 14px; }
+  #error { display: none; margin-bottom: 16px; padding: 10px 14px; border-radius: 10px; background: var(--fail-bg); color: var(--fail); font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Bank Transfer <small>— DDD with Temporal</small></h1>
+    <a id="temporal-ui-link" href="http://localhost:8080" target="_blank" rel="noopener">Temporal UI ↗</a>
+  </header>
+
+  <div id="error"></div>
+
+  <h2>Accounts <span style="text-transform:none;letter-spacing:0">(long-lived entity workflows)</span></h2>
+  <div class="cards" id="accounts"><div class="empty">loading…</div></div>
+
+  <h2>New transfer</h2>
+  <form id="transfer-form">
+    <div><label for="from">From</label><select id="from" name="from"></select></div>
+    <div><label for="to">To</label><select id="to" name="to"></select></div>
+    <div><label for="amount">Amount</label><input id="amount" name="amount" type="number" min="0.01" step="0.01" value="25.00" required /></div>
+    <div><label for="currency">Currency</label>
+      <select id="currency" name="currency"><option>USD</option><option>EUR</option><option>GBP</option></select>
+    </div>
+    <div><label for="user">Acting as</label><input id="user" name="user" value="alice" required /></div>
+    <div><button id="submit" type="submit">Transfer</button></div>
+  </form>
+  <div id="receipt"></div>
+
+  <h2>Recent transfers <span style="text-transform:none;letter-spacing:0">(handleTransferRequest workflows)</span></h2>
+  <table>
+    <thead><tr><th>Started</th><th>Transfer</th><th>Outcome</th><th></th></tr></thead>
+    <tbody id="transfers"><tr><td colspan="4" class="empty">loading…</td></tr></tbody>
+  </table>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (minor, currency) =>
+  new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(minor / 100);
+
+async function api(path, options) {
+  const res = await fetch(path, options);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || res.statusText);
+  return body;
+}
+
+function showError(err) {
+  $('error').style.display = 'block';
+  $('error').textContent = 'API error: ' + err.message;
+}
+
+function renderAccounts({ accounts, temporalUiUrl }) {
+  $('temporal-ui-link').href = temporalUiUrl;
+  if (!accounts.length) {
+    $('accounts').innerHTML = '<div class="empty">no running account entities — run the seed (./run.sh seed)</div>';
+    return;
+  }
+  $('accounts').innerHTML = accounts.map((a) => `
+    <div class="card">
+      <div class="id"><a href="${esc(a.workflowUrl)}" target="_blank" rel="noopener" title="open workflow in Temporal UI">${esc(a.accountId)}</a></div>
+      <div class="balance">${esc(money(a.balanceMinor, a.currency))}</div>
+      <div class="sub">sent today: ${esc(money(a.dailyOutgoingMinor, a.currency))}</div>
+    </div>`).join('');
+
+  // Keep the from/to selects in sync without clobbering the user's choice.
+  for (const sel of [$('from'), $('to')]) {
+    const chosen = sel.value;
+    sel.innerHTML = accounts.map((a) => `<option>${esc(a.accountId)}</option>`).join('');
+    if ([...sel.options].some((o) => o.value === chosen)) sel.value = chosen;
+  }
+  if ($('from').value === $('to').value && accounts.length > 1) $('to').selectedIndex = 1;
+}
+
+function pill(status) {
+  const cls = status === 'COMPLETED' ? 'ok' : status === 'FAILED' ? 'fail' : 'run';
+  return `<span class="pill ${cls}">${esc(status)}</span>`;
+}
+
+function renderTransfers({ transfers }) {
+  if (!transfers.length) {
+    $('transfers').innerHTML = '<tr><td colspan="4" class="empty">none yet — make one above</td></tr>';
+    return;
+  }
+  $('transfers').innerHTML = transfers.map((t) => {
+    const r = t.receipt;
+    const what = r && r.status === 'COMPLETED'
+      ? `${esc(money(r.debitedMinor, r.debitedCurrency))} → ${esc(money(r.creditedMinor, r.creditedCurrency))}`
+      : '—';
+    return `<tr>
+      <td class="num">${esc(new Date(t.startTime).toLocaleTimeString())}</td>
+      <td class="num">${what}</td>
+      <td>${pill(t.status)}${t.failureReason ? `<span class="reason">${esc(t.failureReason)}</span>` : ''}</td>
+      <td><a href="${esc(t.workflowUrl)}" target="_blank" rel="noopener">history ↗</a></td>
+    </tr>`;
+  }).join('');
+}
+
+async function refresh() {
+  try {
+    const [accounts, transfers] = await Promise.all([api('/api/accounts'), api('/api/transfers')]);
+    $('error').style.display = 'none';
+    renderAccounts(accounts);
+    renderTransfers(transfers);
+  } catch (err) {
+    showError(err);
+  }
+}
+
+$('transfer-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const receiptBox = $('receipt');
+  $('submit').disabled = true;
+  receiptBox.className = '';
+  try {
+    const { receipt, workflowUrl } = await api('/api/transfers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: $('user').value.trim(),
+        fromAccountId: $('from').value,
+        toAccountId: $('to').value,
+        amountMinor: Math.round(Number.parseFloat($('amount').value) * 100),
+        currency: $('currency').value,
+      }),
+    });
+    const link = ` — <a href="${esc(workflowUrl)}" target="_blank" rel="noopener">history ↗</a>`;
+    receiptBox.className = receipt.status === 'COMPLETED' ? 'ok' : 'fail';
+    receiptBox.innerHTML = receipt.status === 'COMPLETED'
+      ? `Completed: debited ${esc(money(receipt.debitedMinor, receipt.debitedCurrency))}, credited ${esc(money(receipt.creditedMinor, receipt.creditedCurrency))}${link}`
+      : `Failed: ${esc(receipt.failureReason ?? 'unknown reason')}${link}`;
+    await refresh();
+  } catch (err) {
+    receiptBox.className = 'fail';
+    receiptBox.textContent = 'Request error: ' + err.message;
+  } finally {
+    $('submit').disabled = false;
+  }
+});
+
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>
