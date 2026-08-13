@@ -83,6 +83,31 @@ services:
       - TEMPORAL_ADDRESS=temporal:7233
     restart: unless-stopped
 
+  # The BFF/API + web UI: StartWorkflow, Query and visibility reads over HTTP.
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: npm run api
+    depends_on:
+      temporal:
+        condition: service_healthy
+    environment:
+      - TEMPORAL_ADDRESS=temporal:7233
+      - API_PORT=8081
+      # Ends up in links the browser follows — the published address, not
+      # the in-network one.
+      - TEMPORAL_UI_URL=http://localhost:8080
+    ports:
+      - "8081:8081"
+    healthcheck:
+      # The image has node but no curl/wget.
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:8081/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   # One-shots: the `tools` profile keeps `compose up` from starting them;
   # run.sh runs them with `run --rm`.
   seed:

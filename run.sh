@@ -24,8 +24,8 @@ case "$cmd" in
   up)
     echo "==> Temporal server + UI"
     compose up -d --wait postgres temporal temporal-ui
-    echo "==> Workers (one per bounded context)"
-    compose up -d --build --wait worker-banking worker-apps
+    echo "==> Workers (one per bounded context) + API"
+    compose up -d --build --wait worker-banking worker-apps api
     echo "==> Seeding account entities (alice: \$500 USD, bob: €250 EUR)"
     compose run --rm --build seed
     echo
@@ -34,6 +34,7 @@ case "$cmd" in
     echo "  ./run.sh transfer acct-alice acct-bob 999999 USD alice  # rejected: insufficient funds"
     echo "  ./run.sh transfer acct-alice acct-bob 2500 USD bob      # rejected: not bob's account"
     echo
+    echo "Web UI:      http://localhost:8081"
     echo "Temporal UI: http://localhost:8080"
     ;;
   transfer)

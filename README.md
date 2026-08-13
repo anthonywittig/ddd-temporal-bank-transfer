@@ -48,8 +48,9 @@ Debit and credit are two independent durable operations, not one atomic commit. 
 Prereqs: Docker with the compose plugin. Nothing runs on the host.
 
 ```bash
-./run.sh                  # Temporal + UI + both workers, then seeds the accounts
+./run.sh                  # Temporal + both workers + web UI, then seeds the accounts
 
+# then make transfers at http://localhost:8081, or from the CLI:
 ./run.sh transfer         # transfer $25.00 from alice to bob
 ./run.sh transfer acct-alice acct-bob 5000 USD alice     # custom
 ./run.sh transfer acct-alice acct-bob 999999 USD alice   # rejected: insufficient funds
@@ -59,6 +60,8 @@ Prereqs: Docker with the compose plugin. Nothing runs on the host.
 ./run.sh down             # stop (state survives in volumes)
 ./run.sh destroy          # stop and delete all state
 ```
+
+Web UI: http://localhost:8081 — account balances (live Queries against the entity workflows), a transfer form, and recent transfers with links into workflow histories. The API behind it ([src/client/api.ts](src/client/api.ts)) is the BFF from the diagram grown an HTTP port: still only StartWorkflow, Query, and visibility reads.
 
 Temporal UI: http://localhost:8080 — the account entities show up as running `account` workflows, each transfer as a `handleTransferRequest` with a `transferFunds` child.
 
@@ -86,6 +89,9 @@ npm run transfer
 
 # custom: from, to, amountMinor, currency, userId
 npm run transfer -- acct-alice acct-bob 5000 USD alice
+
+# or use the web UI at http://localhost:8081
+npm run api
 
 # watch a business rule reject it: alice only has $500
 npm run transfer -- acct-alice acct-bob 999999 USD alice

@@ -9,6 +9,7 @@
     "worker:banking": "tsx src/contexts/banking/worker.ts",
     "worker:apps": "tsx src/apps/worker.ts",
     "seed": "tsx src/client/seed.ts",
+    "api": "tsx src/client/api.ts",
     "transfer": "tsx src/client/transfer.ts"
   },
   "dependencies": {
